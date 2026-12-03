@@ -1,0 +1,302 @@
+# GD32VW553XX pin definitions
+#
+# Sources:
+# - GD32VW553xx Datasheet, Tables 2-5..2-7 (Port A/B/C alternate functions)
+#
+# Pin codes:
+#
+# - 40 pins (QFN40): H
+#
+# Memory codes:
+#
+# - 2MB Flash: I
+# - 4MB Flash: M
+#
+# SPDX-License-Identifier: Apache 2.0
+
+model: af
+
+series: gd32vw553
+
+variants:
+  - pincode: H
+    memories: [I, M]
+
+pins:
+  PA0:
+    pincodes: [H]
+    afs:
+      USART0_TX: 0
+      TIMER1_CH0: 1
+      TIMER1_ETI: 1
+      SPI_MOSI: 5
+      UART1_CTS: 7
+      TIMER0_ETI: 9
+      EVENTOUT: 15
+  PA1:
+    pincodes: [H]
+    afs:
+      USART0_RX: 0
+      TIMER1_CH1: 1
+      SPI_MISO: 5
+      UART1_RTS: 7
+      EVENTOUT: 15
+  PA2:
+    pincodes: [H]
+    afs:
+      USART0_CTS: 0
+      TIMER1_CH2: 1
+      I2C0_SCL: 4
+      SPI_SCK: 5
+      TIMER0_CH0: 6
+      UART1_TX: 7
+      EVENTOUT: 15
+  PA3:
+    pincodes: [H]
+    afs:
+      USART0_RTS: 0
+      TIMER1_CH3: 1
+      I2C0_SDA: 4
+      SPI_NSS: 5
+      TIMER0_CH0_ON: 6
+      UART1_RX: 7
+      RTC_OUT: 9
+      EVENTOUT: 15
+  PA4:
+    pincodes: [H]
+    afs:
+      UART1_TX: 0
+      SPI_MOSI: 2
+      QSPI_SCK: 3
+      SPI_NSS: 5
+      TIMER0_CH1: 8
+      EVENTOUT: 15
+  PA5:
+    pincodes: [H]
+    afs:
+      UART1_RX: 0
+      TIMER2_ETI: 2
+      QSPI_CSN: 3
+      SPI_MISO: 4
+      SPI_SCK: 5
+      TIMER0_CH1_ON: 8
+      EVENTOUT: 15
+  PA6:
+    pincodes: [H]
+    afs:
+      TIMER2_CH0: 2
+      QSPI_IO0: 3
+      I2C1_SCL: 4
+      SPI_MISO: 5
+      SPI_SCK: 7
+      TIMER0_CH1: 8
+      TIMER1_CH1: 9
+      UART2_TX: 10
+      EVENTOUT: 15
+  PA7:
+    pincodes: [H]
+    afs:
+      I2C1_SDA: 0
+      TIMER0_CH0_ON: 1
+      TIMER2_CH1: 2
+      QSPI_IO1: 3
+      SPI_NSS: 4
+      SPI_MOSI: 5
+      TIMER0_CH1_ON: 6
+      UART2_RX: 8
+      TIMER1_CH2: 9
+      EVENTOUT: 15
+  PA8:
+    pincodes: [H]
+    afs:
+      CK_OUT0: 0
+      TIMER0_CH0: 1
+      USART0_RX: 2
+      UART1_RX: 3
+      I2C0_SDA: 5
+      I2C1_SDA: 6
+      USART0_CK: 7
+      TIMER15_CH0: 8
+      RTC_OUT: 9
+      TIMER0_CH2_ON: 10
+      EVENTOUT: 15
+  PA9:
+    pincodes: [H]
+    afs:
+      SPI_MOSI: 0
+      TIMER0_CH1: 1
+      QSPI_SCK: 4
+      USART0_TX: 7
+      TIMER15_CH0_ON: 8
+      EVENTOUT: 15
+  PA10:
+    pincodes: [H]
+    afs:
+      SPI_MISO: 0
+      TIMER0_CH2: 1
+      QSPI_CSN: 4
+      TIMER16_CH0: 7
+      USART0_RX: 8
+      EVENTOUT: 15
+  PA11:
+    pincodes: [H]
+    afs:
+      SPI_SCK: 0
+      TIMER0_CH3: 1
+      QSPI_IO0: 4
+      TIMER16_BRKIN: 7
+      TIMER1_CH3: 9
+      EVENTOUT: 15
+  PA12:
+    pincodes: [H]
+    afs:
+      TIMER0_ETI: 1
+      TIMER0_CH3: 2
+      QSPI_IO1: 4
+      SPI_NSS: 6
+      USART0_CK: 7
+      TIMER1_CH2: 9
+      TIMER16_CH0_ON: 10
+      EVENTOUT: 15
+  PA13:
+    pincodes: [H]
+    afs:
+      JTMS: 0
+      I2C0_SMBA: 4
+      I2C1_SCL: 6
+      USART0_CTS: 7
+      UART1_CTS: 8
+      EVENTOUT: 15
+  PA14:
+    pincodes: [H]
+    afs:
+      JTCK: 0
+      I2C1_SMBA: 4
+      I2C1_SDA: 6
+      USART0_RTS: 7
+      UART1_RTS: 8
+      EVENTOUT: 15
+  PA15:
+    pincodes: [H]
+    afs:
+      JTDI: 0
+      TIMER1_CH0: 1
+      TIMER1_ETI: 1
+      I2C0_SCL: 4
+      I2C1_SCL: 6
+      USART0_RX: 7
+      UART1_RX: 8
+      EVENTOUT: 15
+  PB0:
+    pincodes: [H]
+    afs:
+      TIMER0_CH1_ON: 1
+      TIMER0_CH0: 2
+      TIMER0_CH2: 3
+      UART1_TX: 4
+      I2C0_SCL: 6
+      TIMER2_ETI: 8
+      TIMER16_CH0: 9
+      UART2_CTS: 10
+      TIMER0_BRKIN: 11
+      EVENTOUT: 15
+  PB1:
+    pincodes: [H]
+    afs:
+      TIMER0_CH2_ON: 1
+      TIMER0_CH0_ON: 2
+      TIMER2_CH2: 3
+      UART1_RX: 4
+      I2C0_SDA: 6
+      TIMER16_CH0_ON: 9
+      UART2_RTS: 10
+      EVENTOUT: 15
+  PB2:
+    pincodes: [H]
+    afs:
+      TIMER1_CH3: 1
+      TIMER2_CH3: 3
+      UART1_CTS: 4
+      TIMER0_ETI: 8
+      TIMER16_BRKIN: 9
+      EVENTOUT: 15
+  PB3:
+    pincodes: [H]
+    afs:
+      JTDO: 0
+      TIMER1_CH1: 1
+      QSPI_IO2: 3
+      USART0_RX: 7
+      UART1_TX: 8
+      TIMER15_BRKIN: 11
+      EVENTOUT: 15
+  PB4:
+    pincodes: [H]
+    afs:
+      NJTRST: 0
+      TIMER1_CH0: 1
+      TIMER1_ETI: 1
+      QSPI_IO3: 3
+      USART0_TX: 7
+      UART1_RX: 8
+      EVENTOUT: 15
+  PB11:
+    pincodes: [H]
+    afs:
+      CK_OUT1: 0
+      TIMER1_CH2: 1
+      TIMER0_CH1_ON: 2
+      UART1_RTS: 8
+      TIMER15_BRKIN: 11
+      EVENTOUT: 15
+  PB12:
+    pincodes: [H]
+    afs:
+      TIMER0_BRKIN: 1
+      TIMER0_CH3: 2
+      TIMER1_CH2: 3
+      I2C1_SCL: 6
+      EVENTOUT: 15
+  PB13:
+    pincodes: [H]
+    afs:
+      TIMER0_CH0_ON: 1
+      TIMER1_CH3: 3
+      I2C1_SDA: 6
+      TIMER15_CH0: 8
+      EVENTOUT: 15
+  PB15:
+    pincodes: [H]
+    afs:
+      RTC_REFIN: 0
+      TIMER0_CH2_ON: 1
+      TIMER2_CH0: 2
+      I2C0_SCL: 4
+      I2C1_SCL: 6
+      UART1_TX: 7
+      USART0_TX: 8
+      IFRP_OUT: 9
+      EVENTOUT: 15
+  PC8:
+    pincodes: [H]
+    afs:
+      TIMER2_CH2: 2
+      I2C0_SDA: 4
+      I2C1_SDA: 6
+      USART0_TX: 7
+      UART1_TX: 8
+      EVENTOUT: 15
+  PC13:
+    pincodes: [H]
+    afs:
+      USART0_CK: 0
+      EVENTOUT: 15
+  PC14:
+    pincodes: [H]
+    afs:
+      EVENTOUT: 15
+  PC15:
+    pincodes: [H]
+    afs:
+      IFRP_OUT: 0
+      EVENTOUT: 15
