@@ -18,6 +18,8 @@
 #include <gd32e50x_adc.h>
 #elif defined(CONFIG_SOC_SERIES_GD32E51X)
 #include <gd32e51x_adc.h>
+#elif defined(CONFIG_SOC_SERIES_GD32E53X)
+#include <gd32e53x_adc.h>
 #elif defined(CONFIG_SOC_SERIES_GD32F30X)
 #include <gd32f30x_adc.h>
 #elif defined(CONFIG_SOC_SERIES_GD32F3X0)

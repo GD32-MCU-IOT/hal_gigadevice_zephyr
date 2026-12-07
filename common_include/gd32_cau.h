@@ -4,7 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#if defined(CONFIG_SOC_SERIES_GD32F50X)
+#if defined(CONFIG_SOC_SERIES_GD32E53X)
+#include <gd32e53x_cau.h>
+#elif defined(CONFIG_SOC_SERIES_GD32F50X)
 #include <gd32f50x_cau.h>
 #elif defined(CONFIG_SOC_SERIES_GD32F527)
 #include <gd32f527_cau.h>
