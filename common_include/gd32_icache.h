@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#if defined(CONFIG_SOC_SERIES_GD32W51X_F5HC)
+#if defined(CONFIG_SOC_SERIES_GD32E53X)
+#include <gd32e53x_icache.h>
+#elif defined(CONFIG_SOC_SERIES_GD32W51X_F5HC)
 #include <gd32w51x_f5hc_icache.h>
 #endif
