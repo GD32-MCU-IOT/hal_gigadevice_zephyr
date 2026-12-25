@@ -21,6 +21,10 @@ set(GD32VW55X_STD_DIR  ${GD32VW55X_MSDK_DIR}/plf/GD32VW55x_standard_peripheral)
 string(TOUPPER ${CONFIG_SOC} gd32_soc_uc)
 zephyr_compile_definitions(${gd32_soc_uc})
 
+# As in the GD SDK build: without CFG_RTOS, ll.h's GLOBAL_INT_DISABLE/RESTORE
+# enable interrupts instead of masking them (sys_enter/exit_critical in the soc shim).
+zephyr_library_compile_definitions(CFG_RTOS)
+
 # The standard peripheral headers reference HXTAL_VALUE; define it globally
 # (mirrors upstream hal_gigadevice). gd32vw55x defaults to
 # GD32_HXTAL_FIRMWARE_DEFINED, in which case neither branch fires.
@@ -94,6 +98,27 @@ zephyr_library_sources_ifdef(CONFIG_USE_GD32_TRNG     ${GD32VW55X_STD_SRC}/gd32v
 zephyr_library_sources_ifdef(CONFIG_USE_GD32_USART    ${GD32VW55X_STD_SRC}/gd32vw55x_usart.c)
 zephyr_library_sources_ifdef(CONFIG_USE_GD32_WWDGT    ${GD32VW55X_STD_SRC}/gd32vw55x_wwdgt.c)
 
+# Raw-flash API (program/erase through the mask-ROM routines): used by the
+# Zephyr flash driver and by the WiFi stack (nvds).
+if(CONFIG_SOC_FLASH_GD32VW55X OR CONFIG_WIFI_GD32)
+  zephyr_include_directories(${GD32VW55X_MSDK_DIR}/plf/src/raw_flash)
+  zephyr_library_include_directories(
+    ${GD32VW55X_HAL_DIR}/ROM-EXPORT/bootloader
+    ${GD32VW55X_HAL_DIR}/ROM-EXPORT/halcomm
+    ${GD32VW55X_MSDK_DIR}/rtos/rtos_wrapper
+    ${GD32VW55X_MSDK_DIR}/plf/riscv/arch/ll
+    # compiler.h, included by util/include/slist.h.
+    ${GD32VW55X_MSDK_DIR}/plf/riscv/arch/compiler
+    ${GD32VW55X_MSDK_DIR}/util/include
+  )
+  zephyr_library_sources(
+    ${GD32VW55X_MSDK_DIR}/plf/src/raw_flash/raw_flash_api.c
+    ${GD32VW55X_MSDK_DIR}/util/src/slist.c
+    ${GD32VW55X_STD_SRC}/gd32vw55x_fmc.c
+    ${GD32VW55X_HAL_DIR}/port/rom_api.c
+  )
+endif()
+
 # ===========================================================================
 # WiFi stack: the vendor macsw/wifi_manager control plane, the platform (plf)
 # glue it depends on, the mbedtls subset used by the WPA handshake, and the
@@ -124,9 +149,9 @@ zephyr_include_directories(
   # include it for platform/board configuration.
   ${GD32VW55X_MSDK_DIR}/app
   # wifi_netif.h lives here; included by wifi_vif.h / wifi_net_ip.h.
-  ${GD32VW55X_MSDK_DIR}/lwip/lwip-2.2.0/port
+  ${GD32VW55X_MSDK_DIR}/lwip/lwip/port
   # compiler.h (macsw's compiler abstraction); pulled in by macsw/export/co_math.h
-  # and lwip/lwip-2.2.0/port/arch/cc.h.
+  # and lwip/lwip/port/arch/cc.h.
   ${GD32VW55X_MSDK_DIR}/plf/riscv/arch/compiler
   # ll.h (linked-list helpers) for wifi_manager/wpas/wpas_includes.h.
   ${GD32VW55X_MSDK_DIR}/plf/riscv/arch/ll
@@ -158,7 +183,7 @@ zephyr_include_directories(
   ${GD32VW55X_MSDK_DIR}/plf/riscv/NMSIS/DSP/Include
   # lwIP headers only (pbuf.h/ip4_addr.h/...); the vendor's own lwIP .c files are
   # intentionally NOT compiled -- the data path is bridged to Zephyr instead.
-  ${GD32VW55X_MSDK_DIR}/lwip/lwip-2.2.0/src/include
+  ${GD32VW55X_MSDK_DIR}/lwip/lwip/src/include
 )
 
 # Control plane (source available, RTOS-agnostic aside from the sys_*/lwip_*
@@ -182,32 +207,30 @@ zephyr_library_sources(
   ${GD32VW55X_MSDK_DIR}/plf/src/time/systime.c
   ${GD32VW55X_MSDK_DIR}/plf/src/dsp.c
   ${GD32VW55X_MSDK_DIR}/plf/src/nvds/nvds_flash.c
-  ${GD32VW55X_MSDK_DIR}/plf/src/raw_flash/raw_flash_api.c
   # init_rom.c defines p_rom_api (the ROM function table used via the
   # rom_flash_read/write/erase macros in raw_flash_api.c / nvds_flash.c).
   ${GD32VW55X_MSDK_DIR}/plf/src/init_rom.c
   # wakelock.c: sys_wakelock_acquire/release (referenced by librf.a LPDS code).
   ${GD32VW55X_MSDK_DIR}/plf/src/wakelock.c
   ${GD32VW55X_MSDK_DIR}/util/src/user_setting.c
-  # dlist.c / slist.c / crc.c: list helpers + crc32 (nvds_flash.c checksum).
+  # dlist.c / crc.c: list helpers + crc32 (nvds_flash.c checksum).
   ${GD32VW55X_MSDK_DIR}/util/src/dlist.c
-  ${GD32VW55X_MSDK_DIR}/util/src/slist.c
   ${GD32VW55X_MSDK_DIR}/util/src/crc.c
 )
 
 # GD32VW55x standard peripheral sources used by the platform layer and by the
 # mbedtls hardware-alt modules (CAU = AES/DES engine, HAU = hash engine,
-# PKCAU = public-key engine, FMC = flash controller, TRNG = hardware random,
+# PKCAU = public-key engine, TRNG = hardware random,
 # PMU = WiFi power control, ECLIC = interrupt ctl, EXTI/RTC = wakeup helpers).
 # These have no Zephyr driver enabling them via USE_GD32_*, so they are built
-# here rather than via the USE_GD32_* section above.
+# here rather than via the USE_GD32_* section above. FMC comes with the
+# raw-flash API above.
 zephyr_library_sources(
   ${GD32VW55X_STD_SRC}/gd32vw55x_cau.c
   ${GD32VW55X_STD_SRC}/gd32vw55x_cau_aes.c
   ${GD32VW55X_STD_SRC}/gd32vw55x_hau.c
   ${GD32VW55X_STD_SRC}/gd32vw55x_hau_sha_md5.c
   ${GD32VW55X_STD_SRC}/gd32vw55x_pkcau.c
-  ${GD32VW55X_STD_SRC}/gd32vw55x_fmc.c
   ${GD32VW55X_STD_SRC}/gd32vw55x_trng.c
   ${GD32VW55X_STD_SRC}/gd32vw55x_pmu.c
   ${GD32VW55X_STD_SRC}/gd32vw55x_eclic.c
