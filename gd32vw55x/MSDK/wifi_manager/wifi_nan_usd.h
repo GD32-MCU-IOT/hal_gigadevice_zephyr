@@ -43,8 +43,6 @@ OF SUCH DAMAGE.
 #define WIFI_NAN_USD_DEF_TTL        120
 #define WIFI_NAN_USD_PROV_SERVICE   "gd_prov"
 
-/* Only the msdk (wpas) configuration is supported, not CONFIG_WPA_SUPPLICANT */
-#if defined(CFG_NAN_USD) && !defined(CONFIG_WPA_SUPPLICANT)
 /* Basic NAN USD operations, return 0 on success (publish/subscribe return the id > 0) */
 int wifi_nan_usd_publish(const char *service, int freq, int ttl, const char *ssi_hex);
 int wifi_nan_usd_subscribe(const char *service, int freq, int ttl);
@@ -57,10 +55,12 @@ int wifi_nan_usd_flush(void);
 int wifi_nan_usd_prov_enrollee_start(int freq, int ttl);
 int wifi_nan_usd_prov_configurator_start(const char *ssid, const char *password, int freq);
 
-/* Event hook called by the wpas NAN engine in wifi_mgmt task context */
+/* Event hook called by wpa_supplicant (notify.c) in WPA task context,
+   or by the wpas NAN engine in wifi_mgmt task context (msdk config) */
 void nan_usd_app_event(int type, int id, int peer_id, const uint8_t *peer_addr,
                        const uint8_t *ssi, size_t ssi_len);
 
+#if defined(CFG_NAN_USD) && !defined(CONFIG_WPA_SUPPLICANT)
 /* Reason of WIFI_MGMT_EVENT_NAN messages */
 enum wifi_nan_usd_msg {
     WIFI_NAN_MSG_REQ = 0,

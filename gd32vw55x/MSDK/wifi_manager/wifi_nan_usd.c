@@ -41,10 +41,12 @@ OF SUCH DAMAGE.
  *
  * Credentials blob: [ssid_len][ssid][pwd_len][pwd]
  * Each follow-up SSI: [(frag_idx << 4) | frag_total][data (<= NAN_PROV_FRAG_DATA)]
+ * Fragmentation is needed because a ctrl command is limited to WPA_MAX_CMD_SIZE.
  *
- * Backend: slim wpas NAN engine (wpas/wpas_nan_usd.c) running in the wifi_mgmt
- * eloop task, requests are marshalled with WIFI_MGMT_EVENT_NAN. Only the msdk
- * (wpas) configuration is supported, not CONFIG_WPA_SUPPLICANT (msdk_ffd).
+ * Backends:
+ *   CONFIG_WPA_SUPPLICANT (msdk_ffd): hostap NAN via the wpa_supplicant ctrl interface.
+ *   otherwise (msdk): slim wpas NAN engine (wpas/wpas_nan_usd.c) running in the
+ *   wifi_mgmt eloop task, requests are marshalled with WIFI_MGMT_EVENT_NAN.
  */
 
 #include <stdarg.h>
@@ -60,9 +62,11 @@ OF SUCH DAMAGE.
 #include "wifi_netlink.h"
 #include "wifi_management.h"
 #include "wifi_nan_usd.h"
-
-#if defined(CFG_NAN_USD) && !defined(CONFIG_WPA_SUPPLICANT)
+#ifndef CONFIG_WPA_SUPPLICANT
 #include "wpas_nan_usd.h"
+#endif
+
+#ifdef CFG_NAN_USD
 
 #define nan_printf(fmt, ...)        dbg_print(NOTICE, fmt, ## __VA_ARGS__)
 
@@ -75,7 +79,7 @@ OF SUCH DAMAGE.
 #define NAN_PROV_TASK_STACK_SIZE    768
 #define NAN_PROV_TASK_PRIORITY      OS_TASK_PRIORITY(4)
 
-/* Event types reported by the wpas NAN engine callbacks */
+/* Must match the type values passed by notify.c */
 enum nan_evt_type {
     NAN_EVT_DISCOVERY = 0,
     NAN_EVT_REPLIED,
@@ -113,6 +117,207 @@ static void nan_print_ssi(const uint8_t *ssi, size_t len)
         nan_printf("%02x", ssi[i]);
 }
 
+#ifdef CONFIG_WPA_SUPPLICANT
+/*============================================================================
+ * Backend: hostap wpa_supplicant (msdk_ffd)
+ *==========================================================================*/
+static void nan_bin2hex(char *hex, const uint8_t *bin, int len)
+{
+    static const char tbl[] = "0123456789abcdef";
+    int i;
+
+    for (i = 0; i < len; i++) {
+        hex[2 * i] = tbl[bin[i] >> 4];
+        hex[2 * i + 1] = tbl[bin[i] & 0xf];
+    }
+    hex[2 * len] = '\0';
+}
+
+/* Must be called from a task other than the WPA task. */
+static int nan_exec(char *resp, int resp_size, const char *fmt, ...)
+{
+    char cmd[WPA_MAX_CMD_SIZE];
+    char tmp[32];
+    int len, ret;
+    va_list args;
+
+    va_start(args, fmt);
+    len = vsnprintf(cmd, sizeof(cmd), fmt, args);
+    va_end(args);
+    if (len < 0 || len >= (int)sizeof(cmd)) {
+        nan_printf("NAN: command too long (%d >= %d)\r\n", len, (int)sizeof(cmd));
+        return -1;
+    }
+
+    if (!resp) {
+        resp = tmp;
+        resp_size = sizeof(tmp);
+    }
+    len = resp_size - 1;
+    ret = wifi_wpa_execute_cmd(NAN_VIF, resp, &len, -1, "%s", cmd);
+    if (ret < 0) {
+        nan_printf("NAN: execute \"%s\" error %d\r\n", cmd, ret);
+        return ret;
+    }
+    if (len < 0 || len >= resp_size)
+        len = resp_size - 1;
+    resp[len] = '\0';
+    if (ret) {
+        nan_printf("NAN: \"%s\" FAIL\r\n", cmd);
+        return ret;
+    }
+    return 0;
+}
+
+static int nan_vif_prepare(void)
+{
+    if (wifi_vif_tab[NAN_VIF].wvif_type != WVIF_STA) {
+        nan_printf("NAN: vif %d is not in STA mode\r\n", NAN_VIF);
+        return -1;
+    }
+    if (wifi_wpa_get_state(NAN_VIF) == WIFI_WPA_STATE_STOPPED) {
+        if (wifi_wpa_add_vif(NAN_VIF)) {
+            nan_printf("NAN: add wpa interface failed\r\n");
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int nan_transmit_bin(int handle, int peer_id, const uint8_t *addr,
+                            const uint8_t *ssi, int ssi_len)
+{
+    char hex[2 * (1 + NAN_PROV_FRAG_DATA) + 1];
+
+    if (ssi_len > 1 + NAN_PROV_FRAG_DATA)
+        return -1;
+    nan_bin2hex(hex, ssi, ssi_len);
+    return nan_exec(NULL, 0, "NAN_TRANSMIT handle=%d req_instance_id=%d address="
+                    MAC_FMT " ssi=%s", handle, peer_id, MAC_ARG_UINT8(addr), hex);
+}
+
+/*
+ * hostap ignores cancel requests for unknown IDs and still returns OK, so keep
+ * track of the active IDs here. Bit n set: ID n is active (hostap IDs are 1..20).
+ */
+static volatile uint32_t nan_pub_ids;
+static volatile uint32_t nan_sub_ids;
+
+static int nan_id_valid(int id)
+{
+    return id > 0 && id < 32;
+}
+
+static void nan_id_set(int is_pub, int id)
+{
+    if (!nan_id_valid(id))
+        return;
+    if (is_pub)
+        nan_pub_ids |= (1UL << id);
+    else
+        nan_sub_ids |= (1UL << id);
+}
+
+static void nan_id_clear(int is_pub, int id)
+{
+    if (!nan_id_valid(id))
+        return;
+    if (is_pub)
+        nan_pub_ids &= ~(1UL << id);
+    else
+        nan_sub_ids &= ~(1UL << id);
+}
+
+static int nan_id_active(int is_pub, int id)
+{
+    if (!nan_id_valid(id))
+        return 0;
+    return ((is_pub ? nan_pub_ids : nan_sub_ids) >> id) & 1;
+}
+
+static int nan_backend_flush(void)
+{
+    nan_pub_ids = 0;
+    nan_sub_ids = 0;
+    return nan_exec(NULL, 0, "NAN_FLUSH");
+}
+
+/* Release the WPA interface so that wifi_management_connect() can re-add it */
+static void nan_backend_release(void)
+{
+    wifi_wpa_remove_vif(NAN_VIF);
+    nan_pub_ids = 0;
+    nan_sub_ids = 0;
+}
+
+static int nan_cancel(int is_pub, int id)
+{
+    int ret;
+
+    if (!nan_id_active(is_pub, id)) {
+        nan_printf("NAN: cancel %s %d FAIL\r\n", is_pub ? "publish" : "subscribe", id);
+        return -1;
+    }
+    if (is_pub)
+        ret = nan_exec(NULL, 0, "NAN_CANCEL_PUBLISH publish_id=%d", id);
+    else
+        ret = nan_exec(NULL, 0, "NAN_CANCEL_SUBSCRIBE subscribe_id=%d", id);
+    if (ret == 0)
+        nan_id_clear(is_pub, id);
+    return ret;
+}
+
+int wifi_nan_usd_publish(const char *service, int freq, int ttl, const char *ssi_hex)
+{
+    char resp[16];
+    int id;
+
+    if (!service || nan_vif_prepare())
+        return -1;
+    if (nan_exec(resp, sizeof(resp), "NAN_PUBLISH service_name=%s ttl=%d freq=%d%s%s",
+                 service, ttl, freq, ssi_hex ? " ssi=" : "", ssi_hex ? ssi_hex : ""))
+        return -1;
+    nan_printf("NAN: publish_id=%s\r\n", resp);
+    id = atoi(resp);
+    nan_id_set(1, id);
+    return id;
+}
+
+int wifi_nan_usd_subscribe(const char *service, int freq, int ttl)
+{
+    char resp[16];
+    int id;
+
+    if (!service || nan_vif_prepare())
+        return -1;
+    if (nan_exec(resp, sizeof(resp), "NAN_SUBSCRIBE service_name=%s active=1 ttl=%d freq=%d",
+                 service, ttl, freq))
+        return -1;
+    nan_printf("NAN: subscribe_id=%s\r\n", resp);
+    id = atoi(resp);
+    nan_id_set(0, id);
+    return id;
+}
+
+int wifi_nan_usd_transmit(int handle, int peer_id, const char *peer_mac, const char *ssi_hex)
+{
+    if (!peer_mac || !ssi_hex || nan_vif_prepare())
+        return -1;
+    return nan_exec(NULL, 0, "NAN_TRANSMIT handle=%d req_instance_id=%d address=%s ssi=%s",
+                    handle, peer_id, peer_mac, ssi_hex);
+}
+
+int wifi_nan_usd_cancel_publish(int publish_id)
+{
+    return nan_cancel(1, publish_id);
+}
+
+int wifi_nan_usd_cancel_subscribe(int subscribe_id)
+{
+    return nan_cancel(0, subscribe_id);
+}
+
+#else /* CONFIG_WPA_SUPPLICANT */
 /*============================================================================
  * Backend: slim wpas NAN engine (msdk)
  *==========================================================================*/
@@ -573,6 +778,8 @@ int wifi_nan_usd_cancel_subscribe(int subscribe_id)
     return nan_cancel(0, subscribe_id);
 }
 
+#endif /* CONFIG_WPA_SUPPLICANT */
+
 /*============================================================================
  * USD provisioning (common)
  *==========================================================================*/
@@ -726,7 +933,8 @@ static void nan_prov_rx_frag(int peer_id, const uint8_t *addr,
 }
 
 /*
- * Called by the wpas NAN engine in wifi_mgmt task context.
+ * Called by wpa_supplicant (notify.c) in WPA task context (msdk_ffd),
+ * or by the wpas NAN engine in wifi_mgmt task context (msdk).
  * Never block on a NAN request here.
  */
 void nan_usd_app_event(int type, int id, int peer_id, const uint8_t *peer_addr,
@@ -767,11 +975,17 @@ void nan_usd_app_event(int type, int id, int peer_id, const uint8_t *peer_addr,
         break;
     case NAN_EVT_PUB_TERMINATED:
         nan_printf("NAN EVT: publish %d terminated reason=%d\r\n", id, peer_id);
+#ifdef CONFIG_WPA_SUPPLICANT
+        nan_id_clear(1, id);
+#endif
         if (nan_prov.role == NAN_PROV_ENROLLEE && !nan_prov.busy && id == nan_prov.local_id)
             nan_prov_reset();
         break;
     case NAN_EVT_SUB_TERMINATED:
         nan_printf("NAN EVT: subscribe %d terminated reason=%d\r\n", id, peer_id);
+#ifdef CONFIG_WPA_SUPPLICANT
+        nan_id_clear(0, id);
+#endif
         if (nan_prov.role == NAN_PROV_CONFIGURATOR && !nan_prov.busy && id == nan_prov.local_id)
             nan_prov_reset();
         break;
@@ -833,4 +1047,4 @@ int wifi_nan_usd_prov_configurator_start(const char *ssid, const char *password,
     return 0;
 }
 
-#endif /* CFG_NAN_USD && !CONFIG_WPA_SUPPLICANT */
+#endif /* CFG_NAN_USD */
